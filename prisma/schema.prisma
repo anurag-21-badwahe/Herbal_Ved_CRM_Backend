@@ -1,0 +1,432 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+enum LeadSource {
+  WEBSITE
+  INSTAGRAM
+  FACEBOOK
+  WHATSAPP
+  REFERRAL
+  MANUAL
+  OTHER
+}
+
+enum LeadStatus {
+  NEW
+  ASSIGNED
+  CONTACTED
+  INTERESTED
+  FOLLOW_UP
+  NOT_INTERESTED
+  CONVERTED
+  LOST
+}
+
+enum CallDirection {
+  INBOUND
+  OUTBOUND
+}
+
+enum CallStatus {
+  INITIATED
+  RINGING
+  ANSWERED
+  MISSED
+  BUSY
+  FAILED
+  COMPLETED
+}
+
+enum CallDisposition {
+  INTERESTED
+  FOLLOW_UP
+  NOT_INTERESTED
+  WRONG_NUMBER
+  NO_ANSWER
+  BUSY
+  CONVERTED
+  OTHER
+}
+
+enum FollowUpStatus {
+  PENDING
+  COMPLETED
+  CANCELLED
+  OVERDUE
+}
+
+enum OrderStatus {
+  NEW
+  CONFIRMED
+  PROCESSING
+  SHIPPED
+  DELIVERED
+  CANCELLED
+  RETURNED
+}
+
+enum PaymentMethod {
+  COD
+  PREPAID
+  OTHER
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+  PARTIALLY_REFUNDED
+}
+
+enum ShipmentStatus {
+  NOT_CREATED
+  CREATED
+  PICKED_UP
+  IN_TRANSIT
+  OUT_FOR_DELIVERY
+  DELIVERED
+  RTO
+  CANCELLED
+  EXCEPTION
+}
+
+enum ExternalSource {
+  WEBSITE
+  MANUAL
+  OTHER
+}
+
+model Role {
+  id          String           @id @default(uuid()) @db.Uuid
+  name        String           @unique
+  description String?
+  users       User[]
+  permissions RolePermission[]
+  createdAt   DateTime         @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime         @updatedAt @db.Timestamptz(6)
+}
+
+model Permission {
+  id          String           @id @default(uuid()) @db.Uuid
+  key         String           @unique
+  description String?
+  roles       RolePermission[]
+}
+
+model RolePermission {
+  roleId       String     @db.Uuid
+  permissionId String     @db.Uuid
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@index([permissionId])
+}
+
+model User {
+  id                    String           @id @default(uuid()) @db.Uuid
+  name                  String
+  email                 String           @unique
+  phone                 String?
+  passwordHash          String
+  status                UserStatus       @default(ACTIVE)
+  roleId                String           @db.Uuid
+  role                  Role             @relation(fields: [roleId], references: [id])
+  teamMemberships       TeamMember[]
+  assignedLeads         Lead[]           @relation("LeadAssignee")
+  createdLeads          Lead[]           @relation("LeadCreator")
+  assignmentsGiven      LeadAssignment[] @relation("AssignmentBy")
+  assignmentsReceived   LeadAssignment[] @relation("AssignmentTo")
+  calls                 Call[]           @relation("CallAgent")
+  followUpsAssigned     FollowUp[]       @relation("FollowUpAssignee")
+  followUpsCreated      FollowUp[]       @relation("FollowUpCreator")
+  refreshTokens         RefreshToken[]
+  auditLogs             AuditLog[]
+  createdOrders         Order[]           @relation("OrderCreator")
+  createdAt             DateTime          @default(now()) @db.Timestamptz(6)
+  updatedAt             DateTime          @updatedAt @db.Timestamptz(6)
+  lastLoginAt           DateTime?         @db.Timestamptz(6)
+
+  @@index([roleId])
+  @@index([status])
+}
+
+model Team {
+  id          String       @id @default(uuid()) @db.Uuid
+  name        String       @unique
+  description String?
+  members     TeamMember[]
+  createdAt   DateTime     @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime     @updatedAt @db.Timestamptz(6)
+}
+
+model TeamMember {
+  teamId    String   @db.Uuid
+  userId    String   @db.Uuid
+  team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  joinedAt  DateTime @default(now()) @db.Timestamptz(6)
+
+  @@id([teamId, userId])
+  @@index([userId])
+}
+
+model RefreshToken {
+  id         String    @id @default(uuid()) @db.Uuid
+  tokenHash  String    @unique
+  userId     String    @db.Uuid
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt  DateTime  @db.Timestamptz(6)
+  revokedAt  DateTime? @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Lead {
+  id              String           @id @default(uuid()) @db.Uuid
+  name            String
+  phone           String
+  alternatePhone  String?
+  email           String?
+  city            String?
+  state           String?
+  source          LeadSource       @default(MANUAL)
+  status          LeadStatus       @default(NEW)
+  interestedIn    String?
+  remarks         String?
+  assignedToId    String?          @db.Uuid
+  assignedTo      User?            @relation("LeadAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  createdById     String           @db.Uuid
+  createdBy       User             @relation("LeadCreator", fields: [createdById], references: [id])
+  customerId      String?          @db.Uuid
+  customer        Customer?        @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  externalSource  ExternalSource?
+  externalLeadId  String?
+  assignments     LeadAssignment[]
+  calls           Call[]
+  followUps       FollowUp[]
+  orders          Order[]
+  createdAt       DateTime         @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime         @updatedAt @db.Timestamptz(6)
+
+  @@unique([externalSource, externalLeadId])
+  @@index([phone])
+  @@index([status])
+  @@index([source])
+  @@index([assignedToId, status])
+  @@index([createdAt])
+}
+
+model LeadAssignment {
+  id            String   @id @default(uuid()) @db.Uuid
+  leadId        String   @db.Uuid
+  assignedToId  String   @db.Uuid
+  assignedById  String   @db.Uuid
+  note          String?
+  lead          Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  assignedTo    User     @relation("AssignmentTo", fields: [assignedToId], references: [id])
+  assignedBy    User     @relation("AssignmentBy", fields: [assignedById], references: [id])
+  createdAt     DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([leadId, createdAt])
+  @@index([assignedToId])
+}
+
+model Customer {
+  id             String   @id @default(uuid()) @db.Uuid
+  name           String
+  phone          String
+  alternatePhone String?
+  email          String?
+  addressLine1   String?
+  addressLine2   String?
+  city           String?
+  state          String?
+  pincode        String?
+  notes          String?
+  leads          Lead[]
+  orders         Order[]
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([phone])
+  @@index([email])
+}
+
+model Call {
+  id                String           @id @default(uuid()) @db.Uuid
+  provider          String?
+  providerCallId    String?          @unique
+  direction         CallDirection
+  status            CallStatus       @default(INITIATED)
+  disposition       CallDisposition?
+  fromNumber        String?
+  toNumber          String?
+  startedAt         DateTime?        @db.Timestamptz(6)
+  answeredAt        DateTime?        @db.Timestamptz(6)
+  endedAt           DateTime?        @db.Timestamptz(6)
+  durationSeconds   Int              @default(0)
+  remarks           String?
+  leadId            String           @db.Uuid
+  lead              Lead             @relation(fields: [leadId], references: [id])
+  agentId           String           @db.Uuid
+  agent             User             @relation("CallAgent", fields: [agentId], references: [id])
+  recording         CallRecording?
+  createdAt         DateTime         @default(now()) @db.Timestamptz(6)
+
+  @@index([leadId, createdAt])
+  @@index([agentId, createdAt])
+  @@index([status])
+}
+
+model CallRecording {
+  id           String   @id @default(uuid()) @db.Uuid
+  callId       String   @unique @db.Uuid
+  call         Call     @relation(fields: [callId], references: [id], onDelete: Cascade)
+  storageUrl   String
+  duration     Int?
+  createdAt    DateTime @default(now()) @db.Timestamptz(6)
+}
+
+model FollowUp {
+  id             String         @id @default(uuid()) @db.Uuid
+  title          String
+  description    String?
+  scheduledAt    DateTime       @db.Timestamptz(6)
+  status         FollowUpStatus @default(PENDING)
+  completedAt    DateTime?      @db.Timestamptz(6)
+  leadId         String         @db.Uuid
+  lead           Lead           @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  assignedToId   String         @db.Uuid
+  assignedTo     User           @relation("FollowUpAssignee", fields: [assignedToId], references: [id])
+  createdById    String         @db.Uuid
+  createdBy      User           @relation("FollowUpCreator", fields: [createdById], references: [id])
+  createdAt      DateTime       @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime       @updatedAt @db.Timestamptz(6)
+
+  @@index([assignedToId, scheduledAt, status])
+  @@index([leadId])
+}
+
+model Product {
+  id          String      @id @default(uuid()) @db.Uuid
+  name        String
+  sku         String      @unique
+  description String?
+  price       Decimal     @db.Decimal(12, 2)
+  isActive    Boolean     @default(true)
+  orderItems  OrderItem[]
+  createdAt   DateTime    @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime    @updatedAt @db.Timestamptz(6)
+}
+
+model Order {
+  id              String         @id @default(uuid()) @db.Uuid
+  orderNumber     String         @unique
+  externalSource  ExternalSource?
+  externalOrderId String?
+  customerId      String         @db.Uuid
+  customer        Customer       @relation(fields: [customerId], references: [id])
+  leadId          String?        @db.Uuid
+  lead            Lead?          @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  createdById     String         @db.Uuid
+  createdBy       User           @relation("OrderCreator", fields: [createdById], references: [id])
+  status          OrderStatus    @default(NEW)
+  paymentMethod   PaymentMethod  @default(COD)
+  subtotal        Decimal        @db.Decimal(12, 2)
+  shippingCharge  Decimal        @default(0) @db.Decimal(12, 2)
+  discount        Decimal        @default(0) @db.Decimal(12, 2)
+  total           Decimal        @db.Decimal(12, 2)
+  shippingAddress Json
+  notes           String?
+  items           OrderItem[]
+  payments        Payment[]
+  shipments       Shipment[]
+  createdAt       DateTime       @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime       @updatedAt @db.Timestamptz(6)
+
+  @@unique([externalSource, externalOrderId])
+  @@index([customerId, createdAt])
+  @@index([status])
+}
+
+model OrderItem {
+  id          String   @id @default(uuid()) @db.Uuid
+  orderId     String   @db.Uuid
+  order       Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId   String?  @db.Uuid
+  product     Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  productName String
+  sku         String?
+  quantity    Int
+  unitPrice   Decimal  @db.Decimal(12, 2)
+  lineTotal   Decimal  @db.Decimal(12, 2)
+
+  @@index([orderId])
+}
+
+model Payment {
+  id                String        @id @default(uuid()) @db.Uuid
+  orderId           String        @db.Uuid
+  order             Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  method            PaymentMethod
+  status            PaymentStatus @default(PENDING)
+  amount            Decimal       @db.Decimal(12, 2)
+  provider           String?
+  providerPaymentId  String?       @unique
+  paidAt             DateTime?     @db.Timestamptz(6)
+  createdAt          DateTime      @default(now()) @db.Timestamptz(6)
+
+  @@index([orderId])
+  @@index([status])
+}
+
+model Shipment {
+  id                 String         @id @default(uuid()) @db.Uuid
+  orderId            String         @db.Uuid
+  order              Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  provider           String         @default("SHIPROCKET")
+  providerShipmentId String?        @unique
+  awbNumber          String?        @unique
+  courierName        String?
+  status             ShipmentStatus @default(NOT_CREATED)
+  trackingUrl        String?
+  shippedAt          DateTime?      @db.Timestamptz(6)
+  deliveredAt        DateTime?      @db.Timestamptz(6)
+  createdAt          DateTime       @default(now()) @db.Timestamptz(6)
+  updatedAt          DateTime       @updatedAt @db.Timestamptz(6)
+
+  @@index([orderId])
+  @@index([status])
+}
+
+model AuditLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String?  @db.Uuid
+  user        User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action      String
+  entity      String
+  entityId    String?
+  details     Json?
+  ipAddress   String?
+  userAgent   String?
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([userId, createdAt])
+  @@index([entity, entityId])
+}
