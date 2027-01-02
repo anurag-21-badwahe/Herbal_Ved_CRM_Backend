@@ -24,6 +24,7 @@ const permissionDefinitions = [
   ["calls:read:all", "View all call records"],
   ["calls:read:own", "View own call records"],
   ["calls:write", "Create call records"],
+  ["followups:read:all", "View all follow-ups"],
   ["followups:read:own", "View own follow-ups"],
   ["followups:write", "Manage follow-ups"],
   ["orders:read:all", "View all orders"],
@@ -87,6 +88,19 @@ async function main() {
     "orders:read:own",
     "orders:write"
   ];
+  const managerPermissionKeys = [
+    "users:read",
+    "leads:read:all",
+    "leads:write",
+    "leads:assign",
+    "calls:read:all",
+    "calls:write",
+    "followups:read:all",
+    "followups:write",
+    "orders:read:all",
+    "orders:write",
+    "reports:read"
+  ];
 
   const telecallerPermissions = allPermissions.filter((p) =>
     telecallerPermissionKeys.includes(p.key)
@@ -95,6 +109,18 @@ async function main() {
   await prisma.rolePermission.createMany({
     data: telecallerPermissions.map((permission) => ({
       roleId: telecallerRole.id,
+      permissionId: permission.id
+    })),
+    skipDuplicates: true
+  });
+
+  const managerRole = await prisma.role.findUniqueOrThrow({ where: { name: "MANAGER" } });
+  const managerPermissions = allPermissions.filter((permission) =>
+    managerPermissionKeys.includes(permission.key)
+  );
+  await prisma.rolePermission.createMany({
+    data: managerPermissions.map((permission) => ({
+      roleId: managerRole.id,
       permissionId: permission.id
     })),
     skipDuplicates: true
